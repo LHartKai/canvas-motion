@@ -347,7 +347,7 @@ class BackgroundMotion {
         game.socket.emit(SOCKET_NAME, {
           action: "sync-state",
           targetUserId: message.userId,
-          sceneId: this.lastSceneId,
+          sceneId: message.sceneId,
           state: this.active ? {
             active: true,
             paused: this.paused,
@@ -391,7 +391,7 @@ class BackgroundMotion {
 
 const canvasMotion = new BackgroundMotion();
 Hooks.once("init", () => console.info(`[${MODULE_ID}] Initializing`));
-Hooks.once("ready", async () => {
+Hooks.once("ready", () => {
   game.canvasMotion = {
     start: (options) => canvasMotion.start(options), pause: () => canvasMotion.pause(),
     resume: () => canvasMotion.resume(), reverse: () => canvasMotion.reverse(),
@@ -399,6 +399,15 @@ Hooks.once("ready", async () => {
   };
   game.socket.on(SOCKET_NAME, (message) => canvasMotion.handleSocket(message));
   Hooks.on("canvasTearDown", () => canvasMotion.stop({ broadcast: false, restore: false }));
+  // canvasReady can fire before the module's ready hook during world startup.
+  // Request again here after the socket listener is guaranteed to be active.
+  if (!game.user?.isGM && canvas?.ready) {
+    game.socket.emit(SOCKET_NAME, {
+      action: "request-state",
+      userId: game.user.id,
+      sceneId: canvas.scene?.id ?? null
+    });
+  }
   console.info(`[${MODULE_ID}] Ready — use game.canvasMotion.start({ direction: "left", speed: 80 }) in the console as GM.`);
 });
 
